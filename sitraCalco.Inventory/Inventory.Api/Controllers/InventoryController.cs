@@ -180,7 +180,7 @@ namespace Inventory.Api.Controllers
         }
 
         [HttpGet("history")]
-        public async Task<IActionResult> GetHistory([FromQuery(Name = "from")] DateOnly? fromDate, [FromQuery(Name = "to")] DateOnly? toDate, [FromQuery] long solutionCenterId, [FromQuery] long inventoryConfigurationId, [FromQuery] long sectionId)
+        public async Task<IActionResult> GetHistory([FromQuery(Name = "from")] DateOnly? fromDate, [FromQuery(Name = "to")] DateOnly? toDate, [FromQuery] long solutionCenterId, [FromQuery] long inventoryConfigurationId, [FromQuery] long? sectionId = null)
         {
             try
             {

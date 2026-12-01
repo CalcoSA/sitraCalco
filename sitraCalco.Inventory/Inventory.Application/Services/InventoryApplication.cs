@@ -377,13 +377,18 @@ namespace Inventory.Application.Services
         /// <param name="sectionId">Identificador de la sección</param>
         /// <param name="role">Rol del usuario autenticado</param>
         /// <returns>Type: InventoryHistoryDto - Historial y estado de la consulta</returns>
-        public async Task<(InventoryCountsStatus Status, List<InventoryHistoryDto>? Data, string? Message)> GetHistory(DateOnly? fromDate, DateOnly? toDate, long solutionCenterId, long inventoryConfigurationId, long sectionId, string role)
+        public async Task<(InventoryCountsStatus Status, List<InventoryHistoryDto>? Data, string? Message)> GetHistory(DateOnly? fromDate, DateOnly? toDate, long solutionCenterId, long inventoryConfigurationId, long? sectionId, string role)
         {
             try
             {
-                if (!fromDate.HasValue || solutionCenterId <= 0 || inventoryConfigurationId <= 0 || sectionId <= 0)
+                if (!fromDate.HasValue || solutionCenterId <= 0 || inventoryConfigurationId <= 0)
                 {
-                    return (InventoryCountsStatus.InvalidRequest, null, "La fecha inicial y los identificadores de centro, configuración y sección son obligatorios y deben ser válidos.");
+                    return (InventoryCountsStatus.InvalidRequest, null, "La fecha inicial, el centro de solución y la configuración de inventario son obligatorios.");
+                }
+
+                if (sectionId.HasValue && sectionId.Value <= 0)
+                {
+                    return (InventoryCountsStatus.InvalidRequest, null, "El identificador de sección debe ser mayor a cero.");
                 }
 
                 var endDate = toDate ?? fromDate.Value;
@@ -406,6 +411,7 @@ namespace Inventory.Application.Services
                 }
 
                 var canViewAll = await _permissionApplication.HasPermission(PermissionKeys.ViewAllSolutionCenters, role);
+
                 var canViewWarehouses = !canViewAll && await _permissionApplication.HasPermission(PermissionKeys.ViewWarehousesOnly, role);
 
                 if (!canViewAll && !canViewWarehouses)
@@ -425,7 +431,7 @@ namespace Inventory.Application.Services
                     return (InventoryCountsStatus.Forbidden, null, "El rol no tiene permisos para consultar este centro de solución.");
                 }
 
-                var history = await _inventoryRepository.GetHistory(fromDate.Value, endDate, solutionCenterId, inventoryConfigurationId, sectionId, canViewAll ? null : 1L);
+                var history = await _inventoryRepository.GetHistory(fromDate.Value, endDate, solutionCenterId, inventoryConfigurationId, sectionId, solutionCenterTypeId: canViewAll ? null : 1L);
 
                 return (InventoryCountsStatus.Success, history, null);
             }
