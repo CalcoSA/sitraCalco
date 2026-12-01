@@ -268,19 +268,18 @@ namespace Inventory.Infrastructure.Persistance.Repositories
         /// <param name="sectionId">Identificador de la sección</param>
         /// <param name="solutionCenterTypeId">Filtro opcional del tipo de centro autorizado</param>
         /// <returns>Type: InventoryHistoryDto - Lista con el historial solicitado</returns>
-        public async Task<List<InventoryHistoryDto>> GetHistory(DateOnly fromDate, DateOnly toDate, long solutionCenterId, long inventoryConfigurationId, long sectionId, long? solutionCenterTypeId = null)
+        public async Task<List<InventoryHistoryDto>> GetHistory(DateOnly fromDate, DateOnly toDate, long solutionCenterId, long inventoryConfigurationId, long? sectionId = null, long? solutionCenterTypeId = null)
         {
             var startDate = fromDate.ToDateTime(TimeOnly.MinValue);
 
             DateTime? endExclusive = toDate == DateOnly.MaxValue ? null : toDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
-            var firstCountQuery = _context.InventoryRecords
-                .AsNoTracking()
-                .Where(record =>
-                    record.solution_center_id == solutionCenterId &&
-                    record.inventory_configuration_id == inventoryConfigurationId &&
-                    record.section_id == sectionId &&
-                    record.count_number == 1);
+            var firstCountQuery = _context.InventoryRecords.AsNoTracking().Where(record => record.solution_center_id == solutionCenterId && record.inventory_configuration_id == inventoryConfigurationId && record.count_number == 1);
+
+            if (sectionId.HasValue)
+            {
+                firstCountQuery = firstCountQuery.Where(record => record.section_id == sectionId.Value);
+            }
 
             if (solutionCenterTypeId.HasValue)
             {
@@ -288,10 +287,15 @@ namespace Inventory.Infrastructure.Persistance.Repositories
             }
 
             var executionsQuery = firstCountQuery
-                .GroupBy(record => record.inventory_execution_id)
+                .GroupBy(record => new
+                {
+                    record.inventory_execution_id,
+                    record.section_id
+                })
                 .Select(group => new
                 {
-                    InventoryExecutionId = group.Key,
+                    InventoryExecutionId = group.Key.inventory_execution_id,
+                    SectionId = group.Key.section_id,
                     FirstCountAt = group.Min(record => record.created_at)
                 })
                 .Where(execution => execution.FirstCountAt >= startDate);
@@ -304,21 +308,22 @@ namespace Inventory.Infrastructure.Persistance.Repositories
             var executions = await executionsQuery.ToListAsync();
 
             if (executions.Count == 0)
+            {
                 return new List<InventoryHistoryDto>();
+            }
 
-            var executionDates = executions.ToDictionary(
-                execution => execution.InventoryExecutionId,
-                execution => DateOnly.FromDateTime(execution.FirstCountAt));
+            var executionDates = executions.ToDictionary(execution => (execution.InventoryExecutionId, execution.SectionId), execution => DateOnly.FromDateTime(execution.FirstCountAt));
 
-            var executionIds = executionDates.Keys.ToList();
+            var executionIds = executions.Select(execution => execution.InventoryExecutionId).Distinct().ToList();
 
             var recordsQuery = _context.InventoryRecords
                 .AsNoTracking()
-                .Where(record =>
-                    executionIds.Contains(record.inventory_execution_id) &&
-                    record.solution_center_id == solutionCenterId &&
-                    record.inventory_configuration_id == inventoryConfigurationId &&
-                    record.section_id == sectionId);
+                .Where(record => executionIds.Contains(record.inventory_execution_id) && record.solution_center_id == solutionCenterId && record.inventory_configuration_id == inventoryConfigurationId);
+
+            if (sectionId.HasValue)
+            {
+                recordsQuery = recordsQuery.Where(record => record.section_id == sectionId.Value);
+            }
 
             if (solutionCenterTypeId.HasValue)
             {
@@ -327,6 +332,7 @@ namespace Inventory.Infrastructure.Persistance.Repositories
 
             var records = await recordsQuery
                 .OrderBy(record => record.inventory_execution_id)
+                .ThenBy(record => record.section_id)
                 .ThenBy(record => record.product_id)
                 .ThenBy(record => record.count_number)
                 .ThenBy(record => record.inventory_id)
@@ -334,6 +340,8 @@ namespace Inventory.Infrastructure.Persistance.Repositories
                 {
                     record.inventory_id,
                     record.inventory_execution_id,
+                    record.section_id,
+                    record.section_name,
                     record.product_id,
                     record.reference,
                     record.product_name,
@@ -349,13 +357,20 @@ namespace Inventory.Infrastructure.Persistance.Repositories
                 })
                 .ToListAsync();
 
-            return records
-                .GroupBy(record => record.inventory_execution_id)
+            var validRecords = records.Where(record => executionDates.ContainsKey((record.inventory_execution_id, record.section_id))).ToList();
+
+            return validRecords
+                .GroupBy(record => new
+                {
+                    record.inventory_execution_id,
+                    record.section_id
+                })
                 .Select(execution => new InventoryHistoryDto
                 {
-                    Date = executionDates[execution.Key],
-                    InventoryExecutionId = execution.Key,
-
+                    Date = executionDates[(execution.Key.inventory_execution_id, execution.Key.section_id)],
+                    InventoryExecutionId = execution.Key.inventory_execution_id,
+                    SectionId = execution.Key.section_id,
+                    SectionName = execution.First().section_name,
                     Products = execution
                         .GroupBy(record => record.product_id)
                         .Select(productGroup =>
@@ -367,7 +382,6 @@ namespace Inventory.Infrastructure.Persistance.Repositories
                                 Reference = product.reference,
                                 ProductName = product.product_name,
                                 UnitOfMeasure = product.unit_of_measure,
-
                                 Counts = productGroup
                                     .OrderBy(record => record.count_number)
                                     .Select(record => new InventoryHistoryCountDto
@@ -390,6 +404,7 @@ namespace Inventory.Infrastructure.Persistance.Repositories
                         .ToList()
                 })
                 .OrderBy(execution => execution.Date)
+                .ThenBy(execution => execution.SectionName)
                 .ThenBy(execution => execution.InventoryExecutionId)
                 .ToList();
         }
