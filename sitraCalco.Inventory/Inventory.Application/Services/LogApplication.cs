@@ -1,7 +1,8 @@
 ﻿using Inventory.Application.Interfaces;
-using Inventory.Domain.Dtos;
 using Inventory.Domain.Interfaces;
+using Inventory.Domain.Helpers;
 using Inventory.Domain.Models;
+using Inventory.Domain.Dtos;
 
 namespace Inventory.Application.Services
 {
@@ -45,17 +46,11 @@ namespace Inventory.Application.Services
 
                 var log = new InventoryLog
                 {
-                    action =
-                        request.Action.Trim(),
-
-                    module =
-                        request.Module.Trim(),
-
-                    description =
-                        request.Description.Trim(),
-
-                    user_name =
-                        request.UserName.Trim()
+                    action = request.Action.Trim(),
+                    module = request.Module.Trim(),
+                    description = request.Description.Trim(),
+                    user_name = request.UserName.Trim(),
+                    created_at = ColombiaTime.Now()
                 };
 
                 return await _logRepository

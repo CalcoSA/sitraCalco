@@ -282,7 +282,7 @@ namespace Inventory.Application.Services
             if (!center.is_active)
                 return result;
 
-            var today = _timeProvider.GetLocalNow().Date;
+            var today = ColombiaTime.Today(_timeProvider);
 
             var currentDay = today.DayOfWeek switch
             {
