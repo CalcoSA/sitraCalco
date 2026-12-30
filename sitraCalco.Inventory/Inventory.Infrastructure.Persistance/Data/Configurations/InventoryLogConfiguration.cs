@@ -36,8 +36,7 @@ namespace Inventory.Infrastructure.Persistance.Data.Configurations
                 .IsRequired();
 
             entity.Property(e => e.created_at)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
-                .ValueGeneratedOnAdd()
+                .ValueGeneratedNever()
                 .IsRequired();
         }
     }

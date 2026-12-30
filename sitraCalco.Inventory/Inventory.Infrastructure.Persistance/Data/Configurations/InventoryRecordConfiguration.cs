@@ -43,8 +43,7 @@ namespace Inventory.Infrastructure.Persistance.Data.Configurations
 
             entity.Property(e => e.created_at)
                 .HasColumnType("datetime(6)")
-                .HasDefaultValueSql("CURRENT_TIMESTAMP(6)")
-                .ValueGeneratedOnAdd()
+                .ValueGeneratedNever()
                 .IsRequired();
 
             entity.HasIndex(e => new
