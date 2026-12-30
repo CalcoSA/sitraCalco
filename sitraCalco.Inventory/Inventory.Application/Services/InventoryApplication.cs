@@ -221,6 +221,8 @@ namespace Inventory.Application.Services
                 }).Any(group => group.Count() > 1))
                 return Failure(InventorySaveStatus.Duplicate, "La petición contiene productos duplicados para el mismo conteo y unidad de medida.");
 
+            var createdAt = ColombiaTime.Now();
+
             var records = items.Select(item =>
             {
                 var product = products[item.ProductId];
@@ -247,8 +249,8 @@ namespace Inventory.Application.Services
                     multiplication_value = item.MultiplicationValue,
                     siesa_stock = item.SiesaStock,
                     observations = null,
-                    entered_by = request.EnteredBy!.Trim()
-                    // created_at queda a cargo del default de MySQL ya mapeado.
+                    entered_by = request.EnteredBy!.Trim(),
+                    created_at = createdAt,
                 };
             }).ToList();    
 
@@ -359,8 +361,7 @@ namespace Inventory.Application.Services
                 return (InventoryCountsStatus.Forbidden, null, "No tiene permisos para consultar este centro de solución.");
             }
 
-            var bogotaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Bogota");
-            var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, bogotaTimeZone).Date;
+            var today = ColombiaTime.Today();
             var tomorrow = today.AddDays(1);
             var executionId = await _inventoryRepository.GetTodayExecutionId(solutionCenterId, inventoryConfigurationId, sectionId, today, tomorrow);
 
